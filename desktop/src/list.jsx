@@ -2,6 +2,7 @@
 import { Codicon } from '@hermes/plugin-sdk'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ago, call, errText, openUrl, savePrefs, shortRepo, store, tintFor, useStore } from './api.js'
+import { MyPrs } from './mine.jsx'
 
 const POLL_MS = 120_000
 
@@ -153,7 +154,43 @@ function Group({ group, groupBy, start, onHide }) {
 
 let cache = null // survives leaving and re-entering the page
 
+function ViewSwitch({ view }) {
+  return (
+    <div className="rv-seg" role="group" aria-label="View">
+      {[
+        ['queue', 'Review queue'],
+        ['mine', 'My PRs']
+      ].map(([k, label]) => (
+        <button key={k} type="button" data-on={view === k} onClick={() => {
+          store.set({ view: k })
+          savePrefs()
+        }}>
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function ReviewsList() {
+  const view = useStore(s => s.view)
+  if (view === 'mine') {
+    return (
+      <div className="rv-scroll">
+        <div className="rv-wrap">
+          <div className="rv-title-row">
+            <h1 className="rv-h1">Reviews</h1>
+            <ViewSwitch view={view} />
+          </div>
+          <MyPrs />
+        </div>
+      </div>
+    )
+  }
+  return <ReviewQueue view={view} />
+}
+
+function ReviewQueue({ view }) {
   const [data, setData] = useState(cache)
   const [loading, setLoading] = useState(false)
   const [msg, setMsg] = useState({ text: '', tone: '' })
@@ -230,6 +267,7 @@ export function ReviewsList() {
       <div className="rv-wrap">
         <div className="rv-title-row">
           <h1 className="rv-h1">Reviews</h1>
+          <ViewSwitch view={view} />
           <span className="rv-count">{data ? `${awaiting.length} waiting` : ''}</span>
           <span className="rv-spacer" />
           <div className="rv-seg" role="group" aria-label="Show">

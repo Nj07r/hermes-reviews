@@ -54,7 +54,8 @@ export const store = createStore({
   diffStyle: 'split',
   wrap: false,
   groupBy: 'project', // 'project' | 'person' | 'none'
-  show: 'awaiting' // 'awaiting' | 'all'. Not saved: every app start opens on Awaiting.
+  show: 'awaiting', // 'awaiting' | 'all'. Not saved: every app start opens on Awaiting.
+  view: 'queue' // 'queue' | 'mine': the review queue or my own PRs
 })
 
 export const useStore = sel => useSyncExternalStore(store.subscribe, () => sel(store.get()))
@@ -65,14 +66,15 @@ export function loadPrefs() {
     store.set({
       diffStyle: prefs.diffStyle === 'unified' ? 'unified' : 'split',
       wrap: Boolean(prefs.wrap),
-      groupBy: ['project', 'person', 'none'].includes(prefs.groupBy) ? prefs.groupBy : 'project'
+      groupBy: ['project', 'person', 'none'].includes(prefs.groupBy) ? prefs.groupBy : 'project',
+      view: prefs.view === 'mine' ? 'mine' : 'queue'
     })
   }
 }
 
 export function savePrefs() {
-  const { diffStyle, wrap, groupBy } = store.get()
-  ctx.storage?.set?.('prefs', { diffStyle, wrap, groupBy })
+  const { diffStyle, wrap, groupBy, view } = store.get()
+  ctx.storage?.set?.('prefs', { diffStyle, wrap, groupBy, view })
 }
 
 // ---------------------------------------------------------------- format

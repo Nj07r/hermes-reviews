@@ -266,4 +266,32 @@ export const STYLES = `
 @media (prefers-reduced-motion: reduce) {
   .rv-root *, .rv-root *::before, .rv-root *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---- my PRs */
+.rv-switch { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 9px 0 5px; border-radius: 13px;
+  border: 1px solid var(--ui-stroke-secondary); background: transparent; color: var(--ui-text-tertiary); cursor: pointer;
+  font: 500 0.72rem var(--rv-sans); transition: all 150ms var(--rv-ease); }
+.rv-switch i { position: relative; width: 26px; height: 15px; border-radius: 8px; background: var(--ui-control-hover-background);
+  border: 1px solid var(--ui-stroke-secondary); transition: background-color 150ms var(--rv-ease); }
+.rv-switch i::after { content: ''; position: absolute; top: 1px; left: 1px; width: 11px; height: 11px; border-radius: 50%;
+  background: var(--ui-text-tertiary); transition: transform 180ms var(--rv-ease), background-color 150ms var(--rv-ease); }
+.rv-switch[data-on='true'] { color: var(--ui-text-primary); border-color: color-mix(in oklab, var(--ui-accent) 50%, transparent); }
+.rv-switch[data-on='true'] i { background: color-mix(in oklab, var(--ui-accent) 35%, transparent); border-color: var(--ui-accent); }
+.rv-switch[data-on='true'] i::after { transform: translateX(11px); background: var(--ui-accent); }
+.rv-switch:disabled { opacity: .5; cursor: default; }
+.rv-mine-dot { display: grid; place-items: center; width: 30px; color: var(--ui-text-quaternary); }
+.rv-mine-dot[data-tone='ok'] { color: var(--ui-green); }
+.rv-mine-dot[data-tone='bad'] { color: var(--ui-red); }
+.rv-mine-run { display: inline-flex; align-items: center; gap: 5px; font-size: 0.72rem; color: var(--ui-text-tertiary); min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-mine-run[data-tone='accent'] { color: var(--ui-accent); }
+.rv-mine-run[data-tone='bad'] { color: var(--ui-red); }
+.rv-mine-run[data-tone='ok'] { color: var(--ui-cyan, #3AA99F); }
+.rv-mine-run .codicon { font-size: 12px; }
+.rv-link { border: 0; background: none; padding: 0 2px; color: var(--ui-text-tertiary); text-decoration: underline; cursor: pointer; font: inherit; }
+.rv-open { color: var(--ui-accent); }
+.rv-mine-age { width: 2.6em; text-align: right; }
+.rv-mine-row .rv-row-status { min-width: 8.5rem; }
+.rv-mine-log { margin: 0 0 14px; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--rv-line); background: var(--rv-card); }
+.rv-mine-log pre { max-height: 320px; overflow: auto; margin: 6px 0 0; font: 0.72rem/1.5 var(--rv-mono); white-space: pre-wrap; color: var(--ui-text-secondary); }
 `

@@ -2,7 +2,7 @@
 
 Reviews is a Hermes plugin. It adds a Reviews page to Hermes Desktop. The page lists the open pull requests in one GitHub org that wait for your review. It also shows one pull request in a GitHub-like layout, and it can ask a model to write a walkthrough of the change. All GitHub access goes through the signed-in `gh` CLI. The plugin has no tokens of its own.
 
-This wiki describes the code at version 0.2.0 (`plugin.yaml`).
+This wiki describes the code at version 0.3.0 (`plugin.yaml`).
 
 ## Key concepts
 
@@ -12,6 +12,10 @@ This wiki describes the code at version 0.2.0 (`plugin.yaml`).
 - **PR id**: the string `owner/repo#number`. The page uses it to select a pull request and the backend uses it to load one.
 - **Hunk id**: the string `<path>:h<n>`, the n-th hunk in the patch of one file. Walkthroughs point at code only through hunk ids.
 - **Walkthrough**: an ordered review path of chapters and stops, written by `hermes -z` in a background process.
+- **My PRs**: my open pull requests in the org, grouped by stack.
+- **Auto-fix**: a switch for each of my PRs. When it is on, a background run triages new review comments (bots too). It fixes and answers the clear ones, and it files the rest in the Inbox as decisions.
+- **Auto-review**: a background run that prepares a review draft for a PR from an author in `auto_review_authors`. The draft goes to the Inbox. Nothing is posted.
+- **Watcher**: `autopilot.watch_run()`, one poll that a `no_agent` cron job runs every few minutes.
 
 ## Entry points
 
@@ -37,6 +41,8 @@ The diagrams folder has the [data types](diagrams/class-diagram.md) that move be
 | [`reviews_core.py`](modules/reviews-core.md) | All backend logic: `gh` calls, queue, PR page data, hidden list, walkthrough files. |
 | [`dashboard/plugin_api.py`](modules/dashboard-route.md) | Gateway route. Checks the request, reloads `reviews_core`, calls `api_<name>`. |
 | [`walkthrough_runner.py`](modules/walkthrough-runner.md) | Detached process. Runs `hermes -z`, cleans the JSON, writes `walkthrough.json`. |
+| [`autopilot.py`](modules/autopilot.md) | My PRs, the Auto-fix state, the watcher poll, and the start of fix and review runs. |
+| [`agent_runner.py`](modules/autopilot.md#agent_runnerpy) | Detached process. Prepares the worktree, runs `hermes -z` with a guide, checks the report, files the Inbox item. |
 | [`desktop/src` page](modules/desktop-page.md) | Plugin registration, store, backend client, queue view, PR page. |
 | [`desktop/src/diffs.js`](modules/desktop-diffs.md) | React wrappers for `@pierre/diffs` and `@pierre/trees`, review thread annotations. |
 | [`desktop/src/walkthrough.jsx`](modules/desktop-walkthrough.md) | Walkthrough tab: start, poll, show stops with their hunks. |

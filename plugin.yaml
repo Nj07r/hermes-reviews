@@ -1,5 +1,5 @@
 name: reviews
-version: "0.2.0"
+version: "0.3.0"
 manifest_version: 2
 description: >
   Open pull requests in one GitHub org that wait for your review, as a Hermes Desktop page
@@ -31,3 +31,28 @@ config_schema:
     default: ""
     label: Walkthrough provider
     description: Provider of the walkthrough model (empty = your default provider).
+  clone:
+    type: str
+    default: ""
+    label: Local clone
+    description: Path to a local clone of the repo. Auto-fix and auto-review make detached worktrees from it.
+  auto_review_authors:
+    type: str
+    default: ""
+    label: Auto-review authors
+    description: Comma-separated GitHub logins. When one of them requests your review, a draft review is prepared and filed in the Inbox. Nothing is posted.
+  agent_model:
+    type: str
+    default: ""
+    label: Auto-fix / auto-review model
+    description: Model for the background runs (empty = your default model).
+  agent_provider:
+    type: str
+    default: ""
+    label: Auto-fix / auto-review provider
+    description: Provider of that model (empty = your default provider).
+  agent_skills:
+    type: str
+    default: ""
+    label: Skills for the runs
+    description: Comma-separated skills to preload into auto-fix and auto-review runs (your coding and review conventions).

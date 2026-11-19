@@ -581,3 +581,106 @@ def api_walkthrough_status(pr_id: str = "", _body=None) -> dict:
     repo, number = parse_pr_id(pr_id)
     pull = _api_json(f"repos/{repo}/pulls/{number}")
     return {"ok": True, "walkthrough": walkthrough_status(repo, number, (pull.get("head") or {}).get("sha", ""))}
+
+
+# ---------------------------------------------------------------- my PRs and the autopilot
+
+def _ap():
+    """autopilot.py, reloaded with this module so its edits are live without a gateway restart."""
+    import importlib
+    import autopilot
+    return importlib.reload(autopilot)
+
+
+def _setup(ap) -> dict:
+    out = {"authors": ap.review_authors(), "clone": "", "cloneError": "", "skills": ap.agent_settings()["skills"]}
+    try:
+        out["clone"] = str(ap.clone_path())
+    except ValueError as exc:
+        out["cloneError"] = str(exc)
+    return out
+
+
+def api_mine(_id: str = "", _body=None) -> dict:
+    """My open PRs: stack links, CI, review decision, open points, the Auto-fix switch and the last run."""
+    ap = _ap()
+    me, prs = ap.fetch_mine()
+    auto = ap.autofix_map()
+    rows = []
+    for p in prs:
+        runs = ap.runs_of(p["repo"], p["number"])
+        rows.append({
+            "id": p["key"], "repo": p["repo"], "number": p["number"], "title": p["title"], "url": p["url"],
+            "draft": p["draft"], "updated": p["updated"], "branch": p["head"], "base": p["base"],
+            "stackedOn": p["stackedOn"], "stack": [s["number"] for s in p["stack"]],
+            "reviewDecision": p["reviewDecision"], "ci": p["ci"], "open": ap.open_points(p, me),
+            "additions": p["additions"], "deletions": p["deletions"], "changedFiles": p["changedFiles"],
+            "autofix": bool(auto.get(p["key"])),
+            "lastRun": next((r for r in runs if r["kind"] == "fix"), None),
+        })
+    rows.sort(key=lambda r: r["updated"], reverse=True)
+    return {"ok": True, "me": me, "prs": rows, "setup": _setup(ap),
+            "busy": [f"{j.get('repo')}#{j.get('number')}" for j in ap.running("fix")]}
+
+
+def _my_pr(ap, pr_id: str):
+    repo, number = parse_pr_id(pr_id)
+    me, prs = ap.fetch_mine()
+    pr = next((p for p in prs if p["repo"].lower() == repo.lower() and p["number"] == number), None)
+    if not pr:
+        raise ValueError(f"{repo}#{number} is not one of your open pull requests")
+    return me, pr
+
+
+def api_autofix(_id: str = "", body=None) -> dict:
+    """Switch Auto-fix for one of my PRs (POST {id, on}). Switching on starts a run when points are open."""
+    ap = _ap()
+    body = body or {}
+    me, pr = _my_pr(ap, str(body.get("id", "")))
+    on = bool(body.get("on"))
+    ap.set_autofix(pr["key"], on)
+    if not on:
+        return {"ok": True, "autofix": False, "message": "Auto-fix is off. New comments go to the Inbox as before."}
+    items = ap.actionable(pr, ap.comments_for(pr["repo"], pr["number"], me), me)
+    if not items:
+        return {"ok": True, "autofix": True, "message": "Auto-fix is on. Nothing is open now; it watches for new comments."}
+    return {"ok": True, "autofix": True, "message": f"Auto-fix is on. {ap.launch_fix(pr, me, items).capitalize()}."}
+
+
+def api_fix_now(_id: str = "", body=None) -> dict:
+    """Start an auto-fix run on one of my PRs now, for every open point, past the daily limit (POST {id})."""
+    ap = _ap()
+    me, pr = _my_pr(ap, str((body or {}).get("id", "")))
+    items = ap.actionable(pr, ap.comments_for(pr["repo"], pr["number"], me), me)
+    if not items:
+        return {"ok": True, "message": "Nothing is open on this pull request."}
+    return {"ok": True, "message": ap.launch_fix(pr, me, items, manual=True).capitalize() + "."}
+
+
+def api_auto_review(_id: str = "", body=None) -> dict:
+    """Prepare a review draft for someone's PR now (POST {id}). The draft lands in the Inbox; nothing is posted."""
+    ap = _ap()
+    repo, number = parse_pr_id(str((body or {}).get("id", "")))
+    view = json.loads(gh("pr", "view", str(number), "-R", repo, "--json",
+                         "number,title,url,author,headRefName,headRefOid,baseRefName,state"))
+    if view.get("state") != "OPEN":
+        raise ValueError(f"{repo}#{number} is {str(view.get('state', '')).lower()}")
+    me = gh("api", "user", "--jq", ".login").strip()
+    pr = {"key": f"{repo}#{number}", "repo": repo, "number": number, "title": view.get("title", ""), "url": view.get("url", ""),
+          "author": (view.get("author") or {}).get("login", ""), "head": view.get("headRefName", ""),
+          "headSha": view.get("headRefOid", ""), "base": view.get("baseRefName", "")}
+    if pr["author"].lower() == me.lower():
+        raise ValueError("this is your own pull request: use Auto-fix in My PRs")
+    return {"ok": True, "message": ap.launch_review(pr, me).capitalize() + ". The draft goes to your Inbox."}
+
+
+def api_run_log(_id: str = "", body=None) -> dict:
+    """The tail of one run's output, for the page (POST {folder}). Only folders under reviews/runs."""
+    ap = _ap()
+    folder = Path(str((body or {}).get("folder", ""))).absolute()
+    base = (ap.home() / "runs").absolute()
+    if base not in folder.parents or not folder.is_dir():
+        raise ValueError("unknown run")
+    tail = lambda name: (folder / name).read_text(encoding="utf-8", errors="replace")[-6000:] if (folder / name).exists() else ""
+    return {"ok": True, "status": ap.run_status(folder), "raw": tail("raw.txt"), "log": tail("run.log"),
+            "report": ap.read_json(folder / "report.json", {})}

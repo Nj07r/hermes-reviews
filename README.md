@@ -13,6 +13,14 @@ The pull requests that wait for your review, inside Hermes Desktop.
   [Codiff](https://github.com/nkzw-tech/codiff) (MIT); the authoring guide is
   `walkthrough_guide.md`.
 
+- **My PRs** lists your own open PRs, grouped by stack, with CI, review state and open threads.
+  Switch **Auto-fix** on for a PR, and new review comments (bots too) are triaged in the background:
+  clear ones are fixed, pushed (carried up the stack with `--force-with-lease`) and answered, and
+  only the decisions go to your Hermes Inbox, each with options and a recommendation.
+- **Auto-review**: when someone in `auto_review_authors` requests your review, a review draft is
+  prepared in the background and filed in your Inbox. Nothing is posted until you say so. The PR
+  page has **Draft review** for any other PR.
+
 All GitHub access goes through the signed-in `gh` CLI. Walkthroughs and the hidden list live in
 `$HERMES_HOME/reviews/`.
 
@@ -24,6 +32,14 @@ All GitHub access goes through the signed-in `gh` CLI. Walkthroughs and the hidd
 |---|---|
 | `owner` | The GitHub org whose PRs the page lists (required). |
 | `walkthrough_model` / `walkthrough_provider` | Model for walkthroughs. Empty = your default. |
+| `clone` | Local clone of the repo. Auto-fix and auto-review work in detached worktrees of it. |
+| `auto_review_authors` | Comma-separated GitHub logins whose review requests get an automatic draft. |
+| `agent_model` / `agent_provider` | Model for auto-fix and auto-review runs. Empty = your default. |
+| `agent_skills` | Comma-separated skills those runs preload (your coding and review conventions). |
+
+The watcher is `autopilot.py`. Run it from a `no_agent` cron job every few minutes, with a small
+script that puts the plugin folder on `sys.path` and calls `autopilot.watch_run()`. The Inbox items
+need the [Inbox plugin](https://github.com/Nj07r/hermes-desktop-inbox) (`inbox-item` CLI).
 
 ## Develop
 

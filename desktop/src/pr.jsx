@@ -312,6 +312,7 @@ function Files({ data }) {
 export function PrPage({ id }) {
   const [data, setData] = useState(prCache.get(id) || null)
   const [error, setError] = useState('')
+  const [draft, setDraft] = useState({ state: '', text: '' })
   const tab = useStore(s => s.tab)
 
   const load = useCallback(async () => {
@@ -390,6 +391,24 @@ export function PrPage({ id }) {
             </button>
             <button type="button" className="rv-btn rv-btn-ghost rv-icon-btn" title={pr.hidden ? 'Show in my list again' : 'Hide from my list'} onClick={hide}>
               <Codicon name={pr.hidden ? 'eye' : 'eye-closed'} />
+            </button>
+            <button
+              type="button"
+              className="rv-btn"
+              disabled={draft.state === 'busy' || draft.state === 'ok'}
+              title={draft.text || 'Prepare a review draft in the background. It lands in your Inbox; nothing is posted.'}
+              onClick={async () => {
+                setDraft({ state: 'busy', text: '' })
+                try {
+                  const r = await call('auto_review', { body: { id: `${pr.repo}#${pr.number}` } })
+                  setDraft({ state: 'ok', text: r.message })
+                } catch (e) {
+                  setDraft({ state: 'error', text: errText(e) })
+                }
+              }}
+            >
+              <Codicon name={draft.state === 'busy' ? 'loading' : draft.state === 'error' ? 'warning' : 'inbox'} spinning={draft.state === 'busy'} />
+              {draft.state === 'ok' ? 'Drafting, see Inbox' : draft.state === 'error' ? 'Draft failed' : 'Draft review'}
             </button>
             <button type="button" className="rv-btn" onClick={() => wt.start()} disabled={wt.state === 'running'} title="Explain this change step by step">
               <Codicon name={wt.state === 'running' ? 'loading' : 'sparkle'} spinning={wt.state === 'running'} />

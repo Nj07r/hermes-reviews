@@ -35,7 +35,7 @@ GET|POST  /api/plugins/reviews/call/<name>?id=<id>
 | `Sec-Fetch-Site` is present and is not `same-origin` | `cross-site request` |
 | No `X-Reviews: 1` header and no `application/json` content type | `missing X-Reviews header` |
 
-`CHANGES` is `{"add", "hide", "unhide", "walkthrough"}`.
+`CHANGES` is `{"add", "hide", "unhide", "walkthrough", "autofix", "fix_now", "auto_review"}`.
 
 ## Calls
 
@@ -52,6 +52,11 @@ All calls need the setting `owner`. Calls that take a PR id refuse ids from othe
 | `walkthrough` | POST | PR id | not used | `walkthrough` (status) |
 | `walkthrough_status` | GET or POST | PR id | not used | `walkthrough` (status) |
 | `walkthrough_get` | GET or POST | PR id, or PR id + `@<head sha>` | not used | `sha`, `walkthrough` (document), `files` |
+| `mine` | GET or POST | not used | not used | `me`, `prs` (my open PRs), `setup`, `busy` |
+| `autofix` | POST | not used | `{"id": "<PR id>", "on": true}` | `autofix`, `message` |
+| `fix_now` | POST | not used | `{"id": "<PR id>"}` | `message` |
+| `auto_review` | POST | not used | `{"id": "<PR id>"}` | `message` |
+| `run_log` | GET or POST | not used | `{"folder": "<run folder>"}` | `status`, `raw`, `log`, `report` |
 
 The shapes of `pr`, rows, status and document are in [diagrams/class-diagram.md](diagrams/class-diagram.md).
 
@@ -79,6 +84,26 @@ Runs seven jobs in a thread pool: the pull request (`full+json`), files, issue c
 
 Gets the head SHA. If the status for that SHA is `running` or `done`, returns it and starts nothing. Otherwise writes `input.md` and `files.json`, deletes an old `walkthrough.json` and `raw.txt`, starts `walkthrough_runner.py <folder>` as a new session, and writes `status.json` with `state: "running"`.
 
+### `mine`
+
+Runs one GraphQL search `is:pr is:open author:@me org:<owner>` with the review threads, the CI rollup and the review decision of each PR. Each row has `stackedOn` (the PR number below it, or `null`), `stack` (every PR number of its chain, bottom first, or `[]`), `open` (unresolved threads where someone else wrote last), `autofix` and `lastRun` (the newest fix run). `setup` has `authors`, `clone`, `cloneError` and `skills`. `busy` lists the PRs with a running fix run.
+
+### `autofix`
+
+The PR must be one of my open PRs. `on: true` writes the PR id to `autofix.json`. If points are open, it also starts a fix run. `on: false` removes the id. Then new comments on that PR go to the Inbox again.
+
+### `fix_now`
+
+Starts a fix run for every open point of my PR. This call ignores the daily limit (`FIX_RUNS_PER_DAY`). It refuses while another fix run is alive.
+
+### `auto_review`
+
+Starts a review run for an open PR that I did not write. The run files a review draft in the Inbox. It posts nothing.
+
+### `run_log`
+
+`folder` must be a run folder under `$HERMES_HOME/reviews/runs/`. Returns the last 6000 characters of `raw.txt` and `run.log`.
+
 ### `walkthrough_get`
 
 Without a SHA, uses the newest `walkthrough.json` by file time. Raises `no walkthrough yet` or `no walkthrough for this commit` when nothing is there.
@@ -102,6 +127,11 @@ Path in `config.yaml`: `plugins.entries.reviews.settings`. Schema: `config_schem
 | `owner` | str | `""` | GitHub org whose pull requests the page lists. Must match `^[A-Za-z0-9-]+$`. Required by every call. |
 | `walkthrough_model` | str | `""` | Passed to `hermes -z` as `-m`. Empty means the default model. |
 | `walkthrough_provider` | str | `""` | Passed to `hermes -z` as `--provider`. Empty means the default provider. |
+| `clone` | str | `""` | Path to a local clone of the repo. Fix and review runs make detached worktrees from it. Required for runs. |
+| `auto_review_authors` | str | `""` | Comma-separated GitHub logins. A review request from one of them starts a review run, once for each head commit. |
+| `agent_model` | str | `""` | `-m` for fix and review runs. Empty means the default model. |
+| `agent_provider` | str | `""` | `--provider` for fix and review runs. Empty means the default provider. |
+| `agent_skills` | str | `""` | Comma-separated skills that fix and review runs preload (`-s`). |
 
 ## Files on disk
 
@@ -117,6 +147,11 @@ Root: `$HERMES_HOME/reviews/` (from `hermes_constants.get_hermes_home()`, else `
 | `.../<sha>/raw.txt` | runner | Raw stdout of `hermes -z`. |
 | `.../<sha>/usage.json` | `hermes -z --usage-file` | Token usage of the run. |
 | `.../<sha>/walkthrough.json` | runner | Cleaned walkthrough document. |
+| `autofix.json` | `set_autofix()` | `{"<PR id>": true}` for each PR with Auto-fix on. |
+| `watch.json` | the watcher | `seen` (comment ids by PR), `handled` (open-point ids a fix run got), `reviewed` (head SHA of the last review run by PR), `fix_runs` (start times), `paused_noted`. |
+| `watch-failures.json` | `watch_run()` | Count of failed polls in a row. Deleted after a good poll. |
+| `runs/<owner>__<repo>/<n>/<stamp>-<kind>/` | `start_run()`, then `agent_runner.py` | `job.json`, `status.json`, `prompt.md`, `raw.txt`, `run.log`, `usage.json`, `report.json`, and for reviews `review-draft.json`. |
+| `worktrees/<owner>__<repo>-<n>/` | `agent_runner.py` | Detached worktree of the clone. The watcher removes it when the PR is merged or closed. |
 
 ## Constants
 
