@@ -10,6 +10,8 @@ It is detached from the gateway, so a gateway reload or restart does not stop it
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import glob
 import json
 import os
@@ -81,15 +83,29 @@ def prepare_worktree(job: dict) -> str:
     else:
         refspecs.append(f"+refs/pull/{job['number']}/head:refs/remotes/origin/pr/{job['number']}")
         target = f"origin/pr/{job['number']}"
-    git("fetch", "--no-tags", "origin", *refspecs, cwd=clone, timeout=600)
-    if (wt / ".git").exists():
-        git("checkout", "--detach", "--force", target, cwd=wt)
-        git("clean", "-fd", cwd=wt)  # not -x: keep node_modules between runs
-    else:
-        wt.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["git", "-C", str(clone), "worktree", "prune"], capture_output=True, timeout=60)
-        git("worktree", "add", "--detach", str(wt), target, cwd=clone, timeout=600)
+    with clone_lock(clone):  # parallel runs share the clone: two fetches race on origin/main
+        git("fetch", "--no-tags", "origin", *refspecs, cwd=clone, timeout=600)
+        if (wt / ".git").exists():
+            git("checkout", "--detach", "--force", target, cwd=wt)
+            git("clean", "-fd", cwd=wt)  # not -x: keep node_modules between runs
+        else:
+            wt.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(["git", "-C", str(clone), "worktree", "prune"], capture_output=True, timeout=60)
+            git("worktree", "add", "--detach", str(wt), target, cwd=clone, timeout=600)
     return git("rev-parse", "HEAD", cwd=wt).strip()
+
+
+@contextlib.contextmanager
+def clone_lock(clone: Path):
+    """Hold an exclusive lock on the clone's git dir while one run fetches and checks out."""
+    common = Path(git("rev-parse", "--git-common-dir", cwd=clone).strip())
+    path = (common if common.is_absolute() else clone / common) / "hermes-reviews.lock"
+    with open(path, "w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
 
 
 # ---------------------------------------------------------------- the model run
