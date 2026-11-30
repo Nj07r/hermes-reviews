@@ -116,6 +116,20 @@ export const STYLES = `
 .rv-pr-title { flex: 1; min-width: 0; margin: 0; font-size: 1.2rem; font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; }
 .rv-pr-title .rv-num { color: var(--ui-text-quaternary); font-weight: 400; }
 .rv-pr-actions { display: flex; gap: 6px; flex: none; }
+.rv-review-split { position: relative; display: inline-flex; gap: 4px; }
+.rv-project-btn { max-width: 160px; }
+.rv-project-btn[data-unknown='true'] { color: var(--ui-orange, #DA702C); }
+.rv-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; min-width: 300px; max-height: 360px; overflow: auto;
+  padding: 4px; border: 1px solid var(--ui-stroke-secondary); border-radius: 9px; background: var(--rv-card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / .3); }
+.rv-menu-head, .rv-menu-note { padding: 6px 8px; font-size: 0.75rem; color: var(--ui-text-tertiary); }
+.rv-menu-head b { color: var(--ui-text-primary); font-weight: 600; }
+.rv-menu button { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ui-text-secondary); font: 0.8rem var(--rv-sans); text-align: left; cursor: pointer; }
+.rv-menu button > span { white-space: nowrap; }
+.rv-menu button > span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.rv-menu button:hover { background: var(--ui-control-hover-background); color: var(--ui-text-primary); }
+.rv-menu button[data-on='true'] { color: var(--ui-accent); }
 .rv-pr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 10px; font-size: 0.8rem; color: var(--ui-text-secondary); }
 .rv-branch { display: inline-flex; align-items: center; gap: 4px; max-width: 360px; padding: 1px 7px; border-radius: 6px; cursor: pointer;
   border: 0; background: color-mix(in oklab, var(--ui-cyan, #3AA99F) 12%, transparent); color: var(--ui-cyan, #3AA99F);

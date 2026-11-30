@@ -162,5 +162,62 @@ class Hidden(unittest.TestCase):
                 core.set_hidden("https://evil.com/x", True)
 
 
+PROJECTS = [
+    {"id": "p_1", "slug": "eqt", "name": "eqt", "path": "/w/eqt-v4"},
+    {"id": "p_2", "slug": "proofmark", "name": "proofmark", "path": "/w/nzz-v4"},
+    {"id": "p_3", "slug": "nzz", "name": "NZZ", "path": "/w/nzz"},
+    {"id": "p_4", "slug": "framework", "name": "framework", "path": "/w/framework"},
+]
+
+
+class ChatProject(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        patches = [mock.patch.object(core, "state_path", lambda: Path(self.dir.name) / "state.json"),
+                   mock.patch.object(core, "hermes_projects", lambda: PROJECTS)]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_match_by_slug_name_or_folder(self):
+        self.assertEqual(core.match_project("framework", PROJECTS)["id"], "p_4")
+        self.assertEqual(core.match_project("proofmark", PROJECTS)["id"], "p_2")
+        self.assertEqual(core.match_project("eqt", PROJECTS)["id"], "p_1")
+        self.assertIsNone(core.match_project("balance", PROJECTS))
+        self.assertIsNone(core.match_project("other", PROJECTS))
+
+    def test_ambiguous_match_asks(self):
+        # "nzz" is project p_3's slug and p_2's folder minus "-v4": two hits, so no guess.
+        self.assertIsNone(core.match_project("nzz", PROJECTS))
+
+    def test_unknown_then_saved(self):
+        chat = core.chat_project("acme/v4", "balance")
+        self.assertEqual((chat["key"], chat["project"], chat["source"]), ("acme/v4:balance", None, ""))
+        out = core.api_map_project(body={"key": "acme/v4:balance", "project": "p_1"})
+        self.assertEqual((out["chat"]["project"]["id"], out["chat"]["source"]), ("p_1", "saved"))
+        self.assertEqual(core.chat_project("acme/v4", "balance")["project"]["slug"], "eqt")
+        self.assertEqual(core.chat_project("acme/other", "balance")["source"], "")
+
+    def test_saved_beats_match_and_none(self):
+        self.assertEqual(core.chat_project("acme/v4", "framework")["source"], "match")
+        core.api_map_project(body={"key": "acme/v4:framework", "project": "none"})
+        chat = core.chat_project("acme/v4", "framework")
+        self.assertEqual((chat["project"], chat["source"]), (None, "saved"))
+        core.api_map_project(body={"key": "acme/v4:framework", "project": ""})
+        self.assertEqual(core.chat_project("acme/v4", "framework")["source"], "match")
+
+    def test_deleted_project_falls_back(self):
+        core.save_state({"chat_projects": {"acme/v4:balance": "p_gone"}})
+        self.assertEqual(core.chat_project("acme/v4", "balance")["source"], "")
+
+    def test_map_refuses_bad_input(self):
+        for body in [None, {"key": "x", "project": "p_1"}, {"key": "acme/v4:a b", "project": "p_1"},
+                     {"key": "acme/v4:balance", "project": "p_nope"}]:
+            with self.assertRaises(ValueError, msg=body):
+                core.api_map_project(body=body)
+
+
 if __name__ == "__main__":
     unittest.main()

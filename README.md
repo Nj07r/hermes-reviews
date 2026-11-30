@@ -7,7 +7,12 @@ The pull requests that wait for your review, inside Hermes Desktop.
 - **A GitHub-like PR page.** Title, branches, description, checks, and the conversation. Files
   shows side-by-side diffs ([`@pierre/diffs`](https://diffs.com)) with a file tree
   ([`@pierre/trees`](https://trees.software)), inline review threads, and "expand unchanged lines".
-- **Review** starts a new chat with `Please review <link>`.
+- **Review** starts a new chat with `Please review <link>`, inside the Hermes Desktop project of
+  that PR's app. The app comes from the branch (`<TICKET>/<app>/...`) or the changed files; the
+  project is the one whose name or folder matches it. When none matches, Review asks you to pick
+  one and remembers it per repo and app (the button next to Review changes it). Plugins cannot
+  open a chat inside a project yet, so the prompt asks the agent to move there first
+  (`desktop_project switch`).
 - **Walk me through** (on demand) runs `hermes -z` in the background and writes a short review
   path through the change: chapters, stops, and the real hunks for each stop. The idea comes from
   [Codiff](https://github.com/nkzw-tech/codiff) (MIT); the authoring guide is
@@ -21,7 +26,7 @@ The pull requests that wait for your review, inside Hermes Desktop.
   prepared in the background and filed in your Inbox. Nothing is posted until you say so. The PR
   page has **Draft review** for any other PR.
 
-All GitHub access goes through the signed-in `gh` CLI. Walkthroughs and the hidden list live in
+All GitHub access goes through the signed-in `gh` CLI. Walkthroughs, the hidden list and your project choices live in
 `$HERMES_HOME/reviews/`.
 
 ## Settings

@@ -9,9 +9,18 @@ import { WalkthroughTab, useWalkthrough } from './walkthrough.jsx'
 
 const prCache = new Map()
 
-async function reviewInChat(url) {
+const PROJECT_SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+
+// Plugins cannot start a chat inside a project, so the prompt asks the agent to move there first.
+export function reviewPrompt(url, project) {
+  const ask = `Please review ${url}`
+  const slug = project?.slug || ''
+  return PROJECT_SLUG.test(slug) ? `Move this chat into the Hermes project "${slug}" first (desktop_project switch). Then: ${ask}` : ask
+}
+
+async function reviewInChat(url, project) {
   host.newChat()
-  const text = `Please review ${url}`
+  const text = reviewPrompt(url, project)
   for (let i = 0; i < 30; i++) {
     await new Promise(r => setTimeout(r, 120))
     if (host.composer.submit?.('new', text)) return true
@@ -26,6 +35,102 @@ async function reviewInChat(url) {
   }
   host.notify?.({ kind: 'error', message: 'Reviews: could not open a new chat' })
   return false
+}
+
+// ---------------------------------------------------------------- review chat + project
+
+function ProjectMenu({ chat, onPick, onClose }) {
+  const [projects, setProjects] = useState(null)
+  const [error, setError] = useState('')
+  const ref = useRef(null)
+
+  useEffect(() => {
+    call('projects')
+      .then(r => setProjects(r.projects || []))
+      .catch(e => setError(errText(e)))
+  }, [])
+
+  useEffect(() => {
+    const away = e => {
+      if (ref.current && !ref.current.contains(e.target)) onClose()
+    }
+    const esc = e => e.key === 'Escape' && onClose()
+    document.addEventListener('mousedown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('mousedown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [onClose])
+
+  const current = chat.source ? chat.project?.id || 'none' : ''
+  const label = chat.app.startsWith('pr-') ? 'this PR' : chat.app
+  return (
+    <div className="rv-menu" ref={ref} role="menu">
+      <div className="rv-menu-head">
+        Open review chats for <b>{label}</b> in
+      </div>
+      {error ? <div className="rv-menu-note">{error}</div> : null}
+      {!projects && !error ? <div className="rv-menu-note">Loading projects…</div> : null}
+      {(projects || []).map(p => (
+        <button key={p.id} type="button" role="menuitem" data-on={current === p.id} title={p.path} onClick={() => onPick(p.id)}>
+          <Codicon name="folder-library" />
+          <span>{p.name}</span>
+          <span className="rv-faint rv-mono">{p.path.split('/').pop()}</span>
+        </button>
+      ))}
+      <button type="button" role="menuitem" data-on={current === 'none'} onClick={() => onPick('none')}>
+        <Codicon name="home" />
+        <span>No project</span>
+      </button>
+    </div>
+  )
+}
+
+function ReviewButton({ pr, onChat }) {
+  const chat = pr.chat || { key: '', app: '', project: null, source: 'saved' }
+  const [menu, setMenu] = useState('') // '' | 'pick' | 'review' (pick, then start the review)
+  const close = useCallback(() => setMenu(''), [])
+  const target = chat.project ? chat.project.name : chat.source ? 'no project' : 'choose a project'
+
+  const pick = async value => {
+    const then = menu
+    setMenu('')
+    try {
+      const r = await call('map_project', { body: { key: chat.key, project: value } })
+      onChat(r.chat)
+      if (then === 'review') reviewInChat(pr.url, r.chat.project)
+    } catch (e) {
+      host.notify?.({ kind: 'error', message: `Reviews: ${errText(e)}` })
+    }
+  }
+
+  return (
+    <div className="rv-review-split">
+      <button
+        type="button"
+        className="rv-btn rv-btn-primary"
+        onClick={() => (chat.source || !chat.key ? reviewInChat(pr.url, chat.project) : setMenu('review'))}
+        title={`New chat in ${target}: Please review ${pr.url}`}
+      >
+        <Codicon name="comment-discussion" />
+        Review
+      </button>
+      {chat.key ? (
+        <button
+          type="button"
+          className="rv-btn rv-btn-ghost rv-project-btn"
+          data-unknown={!chat.source}
+          onClick={() => setMenu(menu ? '' : 'pick')}
+          title={chat.source === 'match' ? `Matched by name: ${target}. Click to change.` : `Review chats open in: ${target}. Click to change.`}
+        >
+          <Codicon name="folder-library" />
+          {chat.project ? chat.project.name : chat.source ? 'None' : 'Project?'}
+        </button>
+      ) : null}
+      {menu ? <ProjectMenu chat={chat} onPick={pick} onClose={close} /> : null}
+    </div>
+  )
 }
 
 function Html({ html, className }) {
@@ -414,10 +519,16 @@ export function PrPage({ id }) {
               <Codicon name={wt.state === 'running' ? 'loading' : 'sparkle'} spinning={wt.state === 'running'} />
               {wt.state === 'done' ? 'Walkthrough' : wt.state === 'running' ? 'Walking through…' : 'Walk me through'}
             </button>
-            <button type="button" className="rv-btn rv-btn-primary" onClick={() => reviewInChat(pr.url)} title={`New chat: Please review ${pr.url}`}>
-              <Codicon name="comment-discussion" />
-              Review
-            </button>
+            <ReviewButton
+              pr={pr}
+              onChat={chat =>
+                setData(d => {
+                  const next = { ...d, pr: { ...d.pr, chat } }
+                  prCache.set(id, next)
+                  return next
+                })
+              }
+            />
           </div>
         </div>
         <div className="rv-pr-meta">

@@ -129,6 +129,91 @@ def set_hidden(url: str, hidden: bool) -> list[str]:
         return items
 
 
+# ---------------------------------------------------------------- chat projects
+# "Review" opens the new chat inside a Hermes Desktop project (a named workspace = the repo clone).
+# A PR maps to one by its repo and app (project_of). A saved choice wins, then a name match.
+
+PROJECT_KEY = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+:[a-z0-9._-]+$")
+SLUG = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def hermes_projects() -> list[dict]:
+    """Desktop projects: [{id, slug, name, path}]. Empty when Hermes' project store is not reachable."""
+    try:
+        from hermes_cli import projects_db
+        with projects_db.connect_closing() as conn:
+            rows = projects_db.list_projects(conn)
+    except Exception:
+        return []
+    out = []
+    for p in rows:
+        folders = list(getattr(p, "folders", None) or [])
+        primary = next((f for f in folders if getattr(f, "is_primary", False)), folders[0] if folders else None)
+        slug = str(getattr(p, "slug", "") or "")
+        if not SLUG.match(slug):
+            continue
+        out.append({"id": str(p.id), "slug": slug, "name": str(getattr(p, "name", "") or slug),
+                    "path": str(getattr(primary, "path", "") or "")})
+    return sorted(out, key=lambda x: x["name"].lower())
+
+
+def project_key(repo: str, app: str) -> str:
+    return f"{repo}:{str(app or 'other').lower()}"
+
+
+def match_project(app: str, projects: list[dict]) -> dict | None:
+    """The one project whose slug, name or folder name is the app (a "-v4" clone suffix ignored)."""
+    app = str(app or "").lower()
+    if not app or app == "other":
+        return None
+
+    def names(p):
+        base = Path(p["path"]).name.lower() if p["path"] else ""
+        return {p["slug"].lower(), p["name"].lower(), base, base.removesuffix("-v4")}
+
+    hits = [p for p in projects if app in names(p)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def chat_project(repo: str, app: str, projects: list[dict] | None = None) -> dict:
+    """{key, app, project, source}: source is "saved", "match" or "" (unknown: ask the user).
+    A saved "none" means: start the chat without a project."""
+    projects = hermes_projects() if projects is None else projects
+    key = project_key(repo, app)
+    saved = (load_state().get("chat_projects") or {}).get(key)
+    if saved == "none":
+        return {"key": key, "app": app, "project": None, "source": "saved"}
+    found = next((p for p in projects if p["id"] == saved), None)
+    if found:
+        return {"key": key, "app": app, "project": found, "source": "saved"}
+    found = match_project(app, projects)
+    return {"key": key, "app": app, "project": found, "source": "match" if found else ""}
+
+
+def api_projects(_id: str = "", _body=None) -> dict:
+    return {"ok": True, "projects": hermes_projects()}
+
+
+def api_map_project(_id: str = "", body=None) -> dict:
+    """Save which project a repo + app opens in. body: {key, project} (project = id, "none" or "" to forget)."""
+    if not isinstance(body, dict):
+        raise ValueError("map_project needs POST with a JSON body")
+    key, value = str(body.get("key") or ""), str(body.get("project") or "")
+    if not PROJECT_KEY.match(key):
+        raise ValueError("bad project key")
+    if value not in ("", "none") and not any(p["id"] == value for p in hermes_projects()):
+        raise ValueError("no such Hermes project")
+    with _state_lock:
+        data = load_state()
+        mapping = {k: v for k, v in (data.get("chat_projects") or {}).items() if k != key}
+        if value:
+            mapping[key] = value
+        data["chat_projects"] = mapping
+        save_state(data)
+    repo, app = key.rsplit(":", 1)
+    return {"ok": True, "chat": chat_project(repo, app)}
+
+
 def parse_pr_id(value: str) -> tuple[str, int]:
     """("owner/repo", number) from "owner/repo#123". Raises ValueError for anything else."""
     match = PR_ID.match(str(value or "").strip())
@@ -285,6 +370,7 @@ def api_pr(pr_id: str = "", _body=None) -> dict:
         got = {name: f.result() for name, f in futures.items()}
     pull, view = got["pull"], got["view"]
     hidden = set(load_state().get("hidden", []))
+    app, _ = project_of((pull.get("head") or {}).get("ref", ""), [f.get("filename", "") for f in got["files"]])
     return {
         "ok": True,
         "pr": {
@@ -312,6 +398,8 @@ def api_pr(pr_id: str = "", _body=None) -> dict:
             "reviewDecision": view.get("reviewDecision") or "",
             "hidden": pull.get("html_url", "") in hidden,
             "mergeBase": got["compare"],
+            # An unknown app gets a per-PR key, so one manual pick never sends other PRs there.
+            "chat": chat_project(repo, app if app != "Other" else f"pr-{number}"),
         },
         "walkthrough": walkthrough_status(repo, number, (pull.get("head") or {}).get("sha", "")),
         "checks": [_check(c) for c in view.get("statusCheckRollup") or []],
