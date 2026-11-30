@@ -214,6 +214,22 @@ def api_list(_id: str = "", _body=None) -> dict:
     return {"ok": True, "owner": org, "prs": shown, "hidden": [p for p in prs if p["url"] in hidden]}
 
 
+WAITING_QUERY = """query($q: String!) {
+  search(query: $q, type: ISSUE, first: 100) { nodes { ... on PullRequest { url } } }
+}"""
+
+
+def api_waiting(_id: str = "", _body=None) -> dict:
+    """How many PRs wait for my review or re-review (a pending request), hidden ones left out.
+    The cheap query behind the sidebar count."""
+    out = gh("api", "graphql", "-f", f"query={WAITING_QUERY}",
+             "-f", f"q=is:pr is:open review-requested:@me org:{owner()}")
+    nodes = ((json.loads(out or "{}").get("data") or {}).get("search") or {}).get("nodes") or []
+    hidden = set(load_state().get("hidden", []))
+    urls = {n["url"] for n in nodes if n and n.get("url")} - hidden
+    return {"ok": True, "count": len(urls)}
+
+
 def api_hide(_id: str = "", body=None) -> dict:
     set_hidden(str((body or {}).get("url", "")), True)
     return {"ok": True}

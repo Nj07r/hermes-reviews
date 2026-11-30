@@ -61,6 +61,15 @@ class Api(unittest.TestCase):
                          [(1, "awaiting"), (2, "approved"), (3, "changes"), (4, "commented")])
         self.assertEqual((out["prs"][1]["additions"], out["prs"][1]["deletions"], out["prs"][1]["changedFiles"]), (40, 1, 3))
 
+    def test_waiting_counts_requests_without_hidden(self):
+        urls = [f"https://github.com/acme/app/pull/{n}" for n in (1, 2, 3)]
+        data = {"data": {"search": {"nodes": [{"url": u} for u in urls] + [{}]}}}
+        with mock.patch.object(core, "gh", return_value=json.dumps(data)) as gh, \
+                mock.patch.object(core, "load_state", lambda: {"hidden": [urls[2]]}):
+            out = core.api_waiting()
+        self.assertEqual(out["count"], 2)
+        self.assertIn("q=is:pr is:open review-requested:@me org:acme", gh.call_args.args)
+
     def test_add_refuses_other_org(self):
         with mock.patch.object(core, "gh") as gh, self.assertRaises(ValueError):
             core.api_add("", {"url": "https://github.com/other/app/pull/1"})

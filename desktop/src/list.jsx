@@ -262,6 +262,9 @@ function ReviewQueue({ view }) {
   const awaiting = all.filter(p => (p.status || 'awaiting') === 'awaiting')
   const prs = show === 'all' ? all : awaiting
   const hidden = data?.hidden || []
+  useEffect(() => {
+    if (data) store.set({ waiting: awaiting.length })
+  }, [data, awaiting.length])
   return (
     <div className="rv-scroll">
       <div className="rv-wrap">

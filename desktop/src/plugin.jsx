@@ -7,13 +7,14 @@
  * Source: desktop/src (this file). Built into desktop/plugin.js by scripts/build.mjs.
  */
 import { ROUTES_AREA, SIDEBAR_NAV_AREA } from '@hermes/plugin-sdk'
-import { loadPrefs, setCtx, useStore } from './api.js'
+import { call, loadPrefs, setCtx, store, useStore } from './api.js'
 import { ReviewsList } from './list.jsx'
 import { PrPage } from './pr.jsx'
 import { STYLES } from './styles.js'
 
 const ID = 'reviews'
 const PATH = '/reviews'
+const WAITING_POLL_MS = 180_000
 
 function ReviewsRoute() {
   const selected = useStore(s => s.selected)
@@ -33,6 +34,23 @@ export default {
     ctx.onDispose?.(() => style.remove())
 
     ctx.register({ id: 'page', area: ROUTES_AREA, title: 'Reviews', data: { path: PATH }, render: () => <ReviewsRoute /> })
-    ctx.register({ id: 'nav', area: SIDEBAR_NAV_AREA, data: { path: PATH, label: 'Reviews', codicon: 'git-pull-request' } })
+
+    // The sidebar row carries the waiting count in its label (nav rows have no badge slot).
+    // Re-registering the same id replaces the row in place.
+    let shown
+    const nav = () => {
+      const n = store.get().waiting
+      if (n === shown) return
+      shown = n
+      const label = n ? `Reviews · ${n}` : 'Reviews'
+      ctx.register({ id: 'nav', area: SIDEBAR_NAV_AREA, data: { path: PATH, label, codicon: 'git-pull-request' } })
+    }
+    nav()
+    ctx.onDispose?.(store.subscribe(nav))
+
+    const refresh = () => call('waiting').then(r => store.set({ waiting: r.count }), () => {})
+    refresh()
+    const timer = setInterval(refresh, WAITING_POLL_MS)
+    ctx.onDispose?.(() => clearInterval(timer))
   }
 }

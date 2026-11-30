@@ -55,7 +55,8 @@ export const store = createStore({
   wrap: false,
   groupBy: 'project', // 'project' | 'person' | 'none'
   show: 'awaiting', // 'awaiting' | 'all'. Not saved: every app start opens on Awaiting.
-  view: 'queue' // 'queue' | 'mine': the review queue or my own PRs
+  view: 'queue', // 'queue' | 'mine': the review queue or my own PRs
+  waiting: null // PRs that wait for my review or re-review: the sidebar count
 })
 
 export const useStore = sel => useSyncExternalStore(store.subscribe, () => sel(store.get()))
