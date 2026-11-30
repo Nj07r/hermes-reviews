@@ -2,6 +2,7 @@
 import { Codicon } from '@hermes/plugin-sdk'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ago, call, errText, openUrl, savePrefs, shortRepo, store, tintFor, useStore } from './api.js'
+import { ReviewButton } from './chat.jsx'
 import { MyPrs } from './mine.jsx'
 
 const POLL_MS = 120_000
@@ -22,7 +23,7 @@ const STATUS = {
   commented: { label: 'Commented', tone: '', title: 'You reviewed with comments only' }
 }
 
-function Row({ pr, index, onHide, onUnhide, hidden, groupBy }) {
+function Row({ pr, index, onHide, onUnhide, onChat, hidden, groupBy }) {
   const open = () => store.set({ selected: `${pr.repo}#${pr.number}`, tab: 'overview' })
   return (
     <div
@@ -77,6 +78,7 @@ function Row({ pr, index, onHide, onUnhide, hidden, groupBy }) {
       </div>
       <div className="rv-row-side">
         <div className="rv-row-actions">
+          <ReviewButton pr={pr} onChat={onChat} compact />
           <button
             type="button"
             className="rv-btn rv-btn-ghost rv-icon-btn"
@@ -123,7 +125,7 @@ function groupsOf(prs, groupBy) {
 
 const collapsedGroups = new Set()
 
-function Group({ group, groupBy, start, onHide }) {
+function Group({ group, groupBy, start, onHide, onChat }) {
   const id = `${groupBy}:${group.key}`
   const [open, setOpen] = useState(!collapsedGroups.has(id))
   const toggle = () => {
@@ -144,7 +146,7 @@ function Group({ group, groupBy, start, onHide }) {
       {open ? (
         <div className="rv-list">
           {group.prs.map((pr, i) => (
-            <Row key={pr.url} pr={pr} index={start + i} groupBy={groupBy} onHide={onHide} />
+            <Row key={pr.url} pr={pr} index={start + i} groupBy={groupBy} onHide={onHide} onChat={onChat} />
           ))}
         </div>
       ) : null}
@@ -258,6 +260,13 @@ function ReviewQueue({ view }) {
     }
   }
 
+  // A project choice applies to every row of the same repo and app.
+  const setChat = chat => {
+    const fix = list => list.map(p => (p.chat?.key === chat.key ? { ...p, chat } : p))
+    cache = { ...cache, prs: fix(cache?.prs || []), hidden: fix(cache?.hidden || []) }
+    setData(cache)
+  }
+
   const all = data?.prs || []
   const awaiting = all.filter(p => (p.status || 'awaiting') === 'awaiting')
   const prs = show === 'all' ? all : awaiting
@@ -340,7 +349,7 @@ function ReviewQueue({ view }) {
             {(() => {
               let start = 0
               return groupsOf(prs, groupBy).map(g => {
-                const el = <Group key={`${groupBy}:${g.key}`} group={g} groupBy={groupBy} start={start} onHide={p => move(p, true)} />
+                const el = <Group key={`${groupBy}:${g.key}`} group={g} groupBy={groupBy} start={start} onHide={p => move(p, true)} onChat={setChat} />
                 start += g.prs.length
                 return el
               })
@@ -365,7 +374,7 @@ function ReviewQueue({ view }) {
             {showHidden ? (
               <div className="rv-list" style={{ marginTop: 6, opacity: 0.7 }}>
                 {hidden.map((pr, i) => (
-                  <Row key={pr.url} pr={pr} index={i} hidden onUnhide={p => move(p, false)} />
+                  <Row key={pr.url} pr={pr} index={i} hidden onUnhide={p => move(p, false)} onChat={setChat} />
                 ))}
               </div>
             ) : null}

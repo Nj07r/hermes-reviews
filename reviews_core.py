@@ -190,6 +190,13 @@ def chat_project(repo: str, app: str, projects: list[dict] | None = None) -> dic
     return {"key": key, "app": app, "project": found, "source": "match" if found else ""}
 
 
+def chat_for(row: dict, projects: list[dict] | None = None) -> dict:
+    """chat_project for a PR row. An unknown app gets a per-PR key, so one manual pick never
+    sends other PRs there."""
+    app = row.get("project") or "Other"
+    return chat_project(row["repo"], app if app != "Other" else f"pr-{row['number']}", projects)
+
+
 def api_projects(_id: str = "", _body=None) -> dict:
     return {"ok": True, "projects": hermes_projects()}
 
@@ -280,6 +287,7 @@ def api_list(_id: str = "", _body=None) -> dict:
         return [n for n in (data.get(key) or {}).get("nodes") or [] if n and n.get("url")]
 
     hidden = set(load_state().get("hidden", []))
+    projects = hermes_projects()
     prs, seen = [], set()
     for requested, key in ((True, "requested"), (False, "reviewed")):
         for n in nodes(key):
@@ -290,6 +298,7 @@ def api_list(_id: str = "", _body=None) -> dict:
             paths = [f.get("path", "") for f in ((n.get("files") or {}).get("nodes") or [])]
             row["branch"] = n.get("headRefName", "")
             row["project"], row["projectSource"] = project_of(row["branch"], paths)
+            row["chat"] = chat_for(row, projects)
             row["status"] = review_status(n, me, requested)
             prs.append(row)
     # Waiting PRs first, newest first inside each part.
@@ -398,8 +407,7 @@ def api_pr(pr_id: str = "", _body=None) -> dict:
             "reviewDecision": view.get("reviewDecision") or "",
             "hidden": pull.get("html_url", "") in hidden,
             "mergeBase": got["compare"],
-            # An unknown app gets a per-PR key, so one manual pick never sends other PRs there.
-            "chat": chat_project(repo, app if app != "Other" else f"pr-{number}"),
+            "chat": chat_for({"repo": repo, "number": number, "project": app}),
         },
         "walkthrough": walkthrough_status(repo, number, (pull.get("head") or {}).get("sha", "")),
         "checks": [_check(c) for c in view.get("statusCheckRollup") or []],
@@ -464,6 +472,7 @@ def api_add(_id: str = "", body=None) -> dict:
     row = shape(view)
     row["branch"] = view.get("headRefName", "")
     row["project"], row["projectSource"] = project_of(row["branch"], [f.get("path", "") for f in view.get("files") or []])
+    row["chat"] = chat_for(row)
     row["status"] = "awaiting"
     return {"ok": True, "pr": row}
 

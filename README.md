@@ -7,12 +7,13 @@ The pull requests that wait for your review, inside Hermes Desktop.
 - **A GitHub-like PR page.** Title, branches, description, checks, and the conversation. Files
   shows side-by-side diffs ([`@pierre/diffs`](https://diffs.com)) with a file tree
   ([`@pierre/trees`](https://trees.software)), inline review threads, and "expand unchanged lines".
-- **Review** starts a new chat with `Please review <link>`, inside the Hermes Desktop project of
-  that PR's app. The app comes from the branch (`<TICKET>/<app>/...`) or the changed files; the
-  project is the one whose name or folder matches it. When none matches, Review asks you to pick
-  one and remembers it per repo and app (the button next to Review changes it). Plugins cannot
-  open a chat inside a project yet, so the prompt asks the agent to move there first
-  (`desktop_project switch`).
+- **Review** (on the PR page, and on each row of the queue) starts a new chat with
+  `Please review <link>`, opened straight inside the Hermes Desktop project of that PR's app. The
+  app comes from the branch (`<TICKET>/<app>/...`) or the changed files; the project is the one
+  whose name or folder matches it. When none matches, Review asks you to pick one and remembers it
+  per repo and app (the button next to Review on the PR page changes it). Desktops without
+  `host.request`/`host.openSession` fall back to a plain new chat that asks the agent to move
+  there (`desktop_project switch`).
 - **Walk me through** (on demand) runs `hermes -z` in the background and writes a short review
   path through the change: chapters, stops, and the real hunks for each stop. The idea comes from
   [Codiff](https://github.com/nkzw-tech/codiff) (MIT); the authoring guide is

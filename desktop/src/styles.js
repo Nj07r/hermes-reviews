@@ -130,6 +130,9 @@ export const STYLES = `
 .rv-menu button > span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .rv-menu button:hover { background: var(--ui-control-hover-background); color: var(--ui-text-primary); }
 .rv-menu button[data-on='true'] { color: var(--ui-accent); }
+.rv-row:has(.rv-menu) { z-index: 5; }
+.rv-row-actions:has(.rv-menu) { opacity: 1; }
+.rv-row .rv-menu { cursor: default; }
 .rv-pr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 10px; font-size: 0.8rem; color: var(--ui-text-secondary); }
 .rv-branch { display: inline-flex; align-items: center; gap: 4px; max-width: 360px; padding: 1px 7px; border-radius: 6px; cursor: pointer;
   border: 0; background: color-mix(in oklab, var(--ui-cyan, #3AA99F) 12%, transparent); color: var(--ui-cyan, #3AA99F);

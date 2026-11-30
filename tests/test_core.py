@@ -33,11 +33,13 @@ class Api(unittest.TestCase):
         nodes = [dict(n, headRefName="ACME-1/web/feat/x", files={"nodes": [{"path": "apps/web/a.ts"}]}) for n in SEARCH]
         data = {"data": {"viewer": {"login": "me"}, "requested": {"nodes": nodes}, "reviewed": {"nodes": []}}}
         with mock.patch.object(core, "gh", return_value=json.dumps(data)) as gh, \
-                mock.patch.object(core, "load_state", lambda: {}):
+                mock.patch.object(core, "load_state", lambda: {}), \
+                mock.patch.object(core, "hermes_projects", lambda: []):
             out = core.api_list()
         self.assertEqual([p["number"] for p in out["prs"]], [2, 1])
         self.assertTrue(out["prs"][0]["draft"])
         self.assertEqual(out["prs"][0]["project"], "web")
+        self.assertEqual(out["prs"][0]["chat"]["key"], "acme/app:web")
         self.assertEqual(out["prs"][0]["status"], "awaiting")
         self.assertIn("requested=is:pr is:open review-requested:@me org:acme", gh.call_args.args)
         self.assertIn("reviewed=is:pr is:open reviewed-by:@me -author:@me org:acme", gh.call_args.args)
@@ -207,6 +209,10 @@ class ChatProject(unittest.TestCase):
         self.assertEqual((chat["project"], chat["source"]), (None, "saved"))
         core.api_map_project(body={"key": "acme/v4:framework", "project": ""})
         self.assertEqual(core.chat_project("acme/v4", "framework")["source"], "match")
+
+    def test_unknown_app_is_per_pr(self):
+        self.assertEqual(core.chat_for({"repo": "acme/v4", "number": 7, "project": "Other"})["key"], "acme/v4:pr-7")
+        self.assertEqual(core.chat_for({"repo": "acme/v4", "number": 7, "project": "eqt"})["project"]["id"], "p_1")
 
     def test_deleted_project_falls_back(self):
         core.save_state({"chat_projects": {"acme/v4:balance": "p_gone"}})
